@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Find My Radhimaa's</title>
+<style>
+:root{color-scheme:dark;--ink:#ffe8f1;--panel:#2a1830;--blue:#a95882;--yellow:#e77ca5;--pink:#f080ad}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(145deg,#160f24,#321b35 58%,#52233d);font-family:system-ui,Segoe UI,sans-serif;color:var(--ink);display:grid;place-items:center;padding:20px}
+main{width:min(100%,980px);display:grid;grid-template-columns:minmax(280px,520px) minmax(230px,1fr);gap:22px;align-items:center}
+.game-wrap{position:relative;width:100%;border:6px solid #75405d;border-radius:28px;overflow:hidden;box-shadow:0 18px 45px #09051090;background:#27142d}
+canvas{display:block;width:100%;height:auto;touch-action:manipulation}canvas:focus-visible{outline:3px solid #ffe58f;outline-offset:-5px}
+.panel{background:var(--panel);border:3px solid #75405d;border-radius:24px;padding:22px;box-shadow:0 14px 32px #09051070}
+h1{font-size:clamp(28px,5vw,42px);line-height:1;margin:0 0 8px}p{line-height:1.45;margin:8px 0 16px}.small{font-size:13px;color:#d5afc5}
+.controls{display:grid;gap:12px}.upload{display:grid;gap:5px;font-size:14px;font-weight:700}.upload input{font:inherit;font-size:13px;width:100%;padding:8px;background:#3b2341;border:1px solid #74435f;border-radius:10px}
+button{border:0;border-radius:14px;padding:12px 16px;font:700 16px inherit;color:#fff;background:#cc5788;cursor:pointer;box-shadow:0 4px 0 #873b65}button:hover{filter:brightness(1.04);transform:translateY(-1px)}button:active{transform:translateY(2px);box-shadow:0 2px 0 #873b65}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row button{flex:1}.note{font-size:12px;color:#d5afc5;margin:0}
+@media(max-width:760px){main{grid-template-columns:1fr;max-width:520px}.panel{padding:18px}.game-wrap{border-radius:22px}}
+</style>
+</head>
+<body>
+<main>
+  <section class="game-wrap" aria-label="Flappy Face game">
+    <canvas id="game" width="520" height="680" tabindex="0" aria-label="Tap or press space to fly"></canvas>
+  </section>
+  <aside class="panel">
+    <h1>Find My Radhimaa's</h1>
+    <p>Fly through the broken hearts, meet 3 at 30, 3 more at 40, and all 8 at 50! Tap, click, or press <b>Space</b> to flap.</p>
+    <div class="controls">
+      
+      
+      
+      
+      <div class="row"><button id="startBtn">Start game</button><button id="musicBtn" aria-pressed="false">Music: off</button></div>
+      <p class="note">The soundtrack starts when you press Start game.</p>
+    </div>
+  </aside>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
+const bird={x:132,y:H*.43,vy:0,r:25},pipes=[];
+let state='ready',score=0,best=0,frame=0,outScore=0,face=null,foundCount=0,meetingStartCount=0,meetingTarget=0,meetingStartedAt=0,previousFrameTime=0,invulnerableUntil=0;
+let musicAudio='radhimaa-background-v2.wav',overAudio='game-over-sound.mp4',musicOn=false,hitSoundPlayed=false;
+const $=id=>document.getElementById(id);
+const radhimaaGirls=['👩🏻','👩🏼','👩🏽','👩🏾','👩🏿','👩🏻‍🦰','👩🏽‍🦱','👩🏼‍🦰'];
+face=new Image();face.src='friend-face.png';
+function play(src,loop=false){if(!src)return null;const a=new Audio(src);a.loop=loop;a.volume=loop?.35:.8;a.play().catch(()=>{});return a}
+function playMusic(){if(musicAudio){const a=new Audio(musicAudio);a.loop=true;a.volume=.35;a.play().catch(()=>{});window._music=a}}
+function setMusic(on){musicOn=on;$('musicBtn').textContent='Music: '+(on?'on':'off');$('musicBtn').setAttribute('aria-pressed',on);if(on)playMusic();else if(window._music){window._music.pause();window._music=null}}
+$('musicBtn').onclick=()=>setMusic(!musicOn);
+function reset(){bird.y=H*.43;bird.vy=0;pipes.length=0;score=0;outScore=0;frame=0;foundCount=0;meetingStartCount=0;meetingTarget=0;meetingStartedAt=0;invulnerableUntil=0;hitSoundPlayed=false;fairyFlyby=null;fairyNextTime=performance.now()+2200+Math.random()*2600;fairyMessageIndex=0;state='playing';$('startBtn').textContent='Restart game'}
+function flap(){if(state==='meeting'){if(performance.now()-meetingStartedAt<4600)return;state='playing';$('startBtn').textContent='Restart game';bird.vy=-7.1;return}if(state==='celebration')return;if(state==='crashed'){state='playing';score=0;outScore=0;foundCount=0;meetingStartCount=0;meetingTarget=0;meetingStartedAt=0;fairyFlyby=null;fairyNextTime=performance.now()+2200+Math.random()*2600;fairyMessageIndex=0;invulnerableUntil=performance.now()+1500;if(!musicOn)setMusic(true);$('startBtn').textContent='Restart game';bird.vy=-7.1;return}if(state==='ready'||state==='over'){if(!musicOn)setMusic(true);reset()}bird.vy=-7.1}
+function end(){if(state!=='playing'||performance.now()<invulnerableUntil)return;if(score>=30&&foundCount<8){checkMilestone();if(state!=='playing')return}best=Math.max(best,score);outScore=score;setMusic(false);if(overAudio)play(overAudio);pipes.length=0;frame=0;bird.vy=0;bird.y=H*.43;invulnerableUntil=0;fairyFlyby=null;fairyNextTime=0;fairyMessageIndex=0;state='crashed'}
+function startMilestone(target,nextState){meetingStartCount=foundCount;meetingTarget=target;foundCount=target;state=nextState;meetingStartedAt=performance.now();bird.vy=0;bird.y=H*.43}
+function checkMilestone(){if(score>=50&&foundCount<8)startMilestone(8,'celebration');else if(score>=40&&foundCount<6)startMilestone(6,'meeting');else if(score>=30&&foundCount<3)startMilestone(3,'meeting')}
+function action(e){if(e)e.preventDefault();flap()}
+canvas.addEventListener('pointerdown',e=>{canvas.focus();action(e)});
+$('startBtn').onclick=()=>{canvas.focus();if(state==='playing'){reset()}else if(state==='celebration'){if(!musicOn)setMusic(true);reset()}else flap()};
+document.addEventListener('keydown',e=>{if(e.code==='Space'||e.key===' '||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)flap()}},true);
+function roundedRect(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function heart(x,y,s,color,crack=false){ctx.save();ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y+s*.82);ctx.bezierCurveTo(x-s*1.15,y+s*.05,x-s*.82,y-s*.72,x,y-s*.28);ctx.bezierCurveTo(x+s*.82,y-s*.72,x+s*1.15,y+s*.05,x,y+s*.82);ctx.fill();if(crack){ctx.beginPath();ctx.moveTo(x,y-s*.36);ctx.lineTo(x-s*.18,y-s*.08);ctx.lineTo(x+s*.12,y+s*.02);ctx.lineTo(x-s*.1,y+s*.28);ctx.lineTo(x+s*.04,y+s*.48);ctx.strokeStyle='#fff0f6';ctx.lineWidth=Math.max(2,s*.14);ctx.stroke()}ctx.restore()}
+const pillarCache=new Map();
+function pillarHeart(c,x,y,s,color,crack=true){c.save();c.fillStyle=color;c.beginPath();c.moveTo(x,y+s*.82);c.bezierCurveTo(x-s*1.15,y+s*.05,x-s*.82,y-s*.72,x,y-s*.28);c.bezierCurveTo(x+s*.82,y-s*.72,x+s*1.15,y+s*.05,x,y+s*.82);c.fill();if(crack){c.beginPath();c.moveTo(x,y-s*.36);c.lineTo(x-s*.18,y-s*.08);c.lineTo(x+s*.12,y+s*.02);c.lineTo(x-s*.1,y+s*.28);c.lineTo(x+s*.04,y+s*.48);c.strokeStyle='#fff0f6';c.lineWidth=Math.max(2,s*.14);c.stroke()}c.restore()}
+function heartPillar(x,y,w,h,capBottom=false){const pad=16,hh=Math.ceil(h),key=Math.ceil(w)+'x'+hh+(capBottom?'b':'t');let sprite=pillarCache.get(key);if(!sprite){sprite=document.createElement('canvas');sprite.width=Math.ceil(w)+14+pad*2;sprite.height=hh+pad*2;const c=sprite.getContext('2d'),bx=pad+7,by=pad,g=c.createLinearGradient(bx,0,bx+w,0);g.addColorStop(0,'#e83d80');g.addColorStop(.48,'#ffacc8');g.addColorStop(1,'#df3979');c.save();c.shadowColor='#ff70a7';c.shadowBlur=13;c.fillStyle=g;c.beginPath();c.roundRect(bx,by,w,h,9);c.fill();c.shadowBlur=0;c.lineWidth=3;c.strokeStyle='#ffe6ef';c.beginPath();c.roundRect(bx,by,w,h,9);c.stroke();c.restore();const cy=capBottom?by+h-19:by;c.fillStyle='#b73575';c.beginPath();c.roundRect(pad,cy,w+14,19,8);c.fill();c.lineWidth=3;c.strokeStyle='#ffd9e7';c.beginPath();c.roundRect(pad,cy,w+14,19,8);c.stroke();for(let yy=by+40;yy<by+h-24;yy+=52){pillarHeart(c,bx+w*.30,yy,11,'#8d2558',true);pillarHeart(c,bx+w*.70,yy+12,9,'#79234f',true)}if(pillarCache.size>=48)pillarCache.delete(pillarCache.keys().next().value);pillarCache.set(key,sprite)}ctx.drawImage(sprite,x-7-pad,y-pad)}
+function drawFace(){if(face&&face.complete&&face.naturalWidth){const s=Math.min(76/face.width,102/face.height),w=face.width*s,h=face.height*s;ctx.drawImage(face,bird.x-w/2,bird.y-h/2,w,h)}else{ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(bird.x,bird.y,bird.r,0,Math.PI*2);ctx.fill();ctx.font='37px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🐤',bird.x,bird.y+1)}}
+const fairyMessages=['instagram undha?','follow back kottu','nuv cepindey cestuna','y nen antha bagona?'];
+let fairyFlyby=null,fairyNextTime=0,fairyMessageIndex=0;
+function drawFlyingFairy(timestamp){
+if(state!=='playing')return;
+if(!fairyFlyby){if(timestamp<fairyNextTime)return;const direction=Math.random()<.5?1:-1;fairyFlyby={direction,startX:direction>0?-65:W+65,endX:direction>0?W+65:-65,y:100+Math.random()*(H-210),start:timestamp,duration:3900+Math.random()*1700,message:fairyMessages[fairyMessageIndex]};fairyMessageIndex=(fairyMessageIndex+1)%fairyMessages.length}
+const f=fairyFlyby,p=(timestamp-f.start)/f.duration;if(p>=1){fairyFlyby=null;fairyNextTime=timestamp+3500+Math.random()*5500;return}
+const x=f.startX+(f.endX-f.startX)*p,y=f.y+Math.sin(p*Math.PI*3+f.start/300)*20+Math.sin(timestamp/170)*5,glow=.8+.2*Math.sin(timestamp/85);
+const signW=190,signH=34,signX=Math.max(8,Math.min(W-signW-8,x+(f.direction>0?27:-signW-27))),signY=Math.max(88,Math.min(H-112,y-59));
+ctx.save();ctx.globalAlpha=.96;ctx.shadowColor='#fff';ctx.shadowBlur=18*glow;ctx.fillStyle='rgba(255,255,255,.96)';ctx.beginPath();ctx.ellipse(x-12,y-5,9,6,-.45,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(x+12,y-5,9,6,.45,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x,y-12,4.5,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(x-4,y-7);ctx.lineTo(x+4,y-7);ctx.lineTo(x+7,y+4);ctx.lineTo(x,y+10);ctx.lineTo(x-7,y+4);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-3,y+8);ctx.lineTo(x-6,y+16);ctx.moveTo(x+3,y+8);ctx.lineTo(x+7,y+15);ctx.stroke();ctx.beginPath();ctx.moveTo(x+8,y-6);ctx.lineTo(x+15,y-13);ctx.stroke();ctx.beginPath();ctx.moveTo(x+15,y-18);ctx.lineTo(x+17,y-14);ctx.lineTo(x+21,y-13);ctx.lineTo(x+17,y-11);ctx.lineTo(x+15,y-7);ctx.lineTo(x+13,y-11);ctx.lineTo(x+9,y-13);ctx.lineTo(x+13,y-14);ctx.closePath();ctx.fill();ctx.shadowBlur=10;roundedRect(signX,signY,signW,signH,9,'#fff8fd');ctx.shadowBlur=0;ctx.strokeStyle='#ffd4e5';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(signX,signY,signW,signH,9);ctx.stroke();ctx.fillStyle='#4e2145';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(f.message,signX+signW/2,signY+signH/2);ctx.restore();
+}
+function drawPlatform(){const g=ctx.createLinearGradient(0,450,0,480);g.addColorStop(0,'#ffadd0');g.addColorStop(1,'#a82d69');roundedRect(48,456,424,23,12,'#681c48');roundedRect(55,448,410,20,10,g);heart(75,443,9,'#ffe5ef',true);heart(445,443,9,'#ffe5ef',true)}
+function drawMeeting(timestamp){const elapsed=timestamp-meetingStartedAt,arrive=Math.min(elapsed/900,1),groupSize=meetingTarget-meetingStartCount;ctx.fillStyle='#100818e8';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe5ef';ctx.font='bold 27px system-ui';ctx.fillText('Found '+foundCount+' Radhimaas!',W/2,86);ctx.font='17px system-ui';ctx.fillStyle='#f4c3d5';ctx.fillText('A little platform meet-up',W/2,119);drawPlatform();for(let j=0;j<groupSize;j++){const i=meetingStartCount+j,pop=Math.min(1,Math.max(0,(elapsed-180-j*240)/360));if(pop<=0)continue;const x=W/2+(j-(groupSize-1)/2)*64,y=430-(1-pop)*32;ctx.save();ctx.globalAlpha=pop;ctx.fillStyle='#562747';ctx.beginPath();ctx.arc(x,y,18,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#ffb6ce';ctx.lineWidth=2;ctx.stroke();ctx.font='30px system-ui';ctx.fillStyle='#fff';ctx.fillText(radhimaaGirls[i],x,y+10);heart(x,y-29,7,'#ff85ad',true);ctx.restore()}const oldX=bird.x,oldY=bird.y;bird.x=38+78*arrive;bird.y=407+Math.sin(timestamp/125)*3;drawFace();bird.x=oldX;bird.y=oldY;ctx.font='16px system-ui';ctx.fillStyle='#ffe5ef';ctx.fillText(elapsed<4600?'Enjoy the meetup...':'Taking off again...',W/2,560);$('startBtn').textContent=elapsed<4600?'Meet-up...':'Continue game'}
+function drawFireworks(timestamp){const bursts=[[70,190],[450,180],[125,310],[396,305],[260,205]],colors=['#ffdf69','#ff78b5','#82eaff','#c49cff','#fff1f5'];bursts.forEach(([cx,cy],i)=>{const phase=(timestamp/950+i*.21)%1,r=10+phase*66;ctx.save();ctx.globalAlpha=1-phase;ctx.strokeStyle=colors[i%colors.length];ctx.fillStyle=colors[i%colors.length];ctx.lineWidth=2;for(let k=0;k<12;k++){const a=(Math.PI*2*k/12)+i*.3,x=Math.cos(a),y=Math.sin(a);ctx.beginPath();ctx.moveTo(cx+x*r*.42,cy+y*r*.42);ctx.lineTo(cx+x*r,cy+y*r);ctx.stroke();ctx.beginPath();ctx.arc(cx+x*r,cy+y*r,2.5,0,Math.PI*2);ctx.fill()}ctx.restore()});for(let i=0;i<34;i++){const x=(i*83+timestamp*.045)%W,y=(i*137+timestamp*.07)%H;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=colors[i%colors.length];ctx.translate(x,y);ctx.rotate(timestamp/500+i);ctx.fillRect(-2,-5,4,10);ctx.restore()}}
+function drawCelebration(timestamp){ctx.fillStyle='#100818dd';ctx.fillRect(0,0,W,H);drawFireworks(timestamp);ctx.textAlign='center';ctx.fillStyle='#ffe58f';ctx.font='bold 26px system-ui';ctx.fillText('You found all 8 Radhimaas!',W/2,82);ctx.fillStyle='#ffe5ef';ctx.font='bold 20px system-ui';ctx.fillText('For Bhanu — thank you!',W/2,119);drawPlatform();const appear=Math.min(1,(timestamp-meetingStartedAt)/1200);radhimaaGirls.forEach((girl,i)=>{const x=177+i*40,y=425-(1-appear)*25;ctx.save();ctx.globalAlpha=appear;ctx.fillStyle='#562747';ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#ffdf69';ctx.lineWidth=2;ctx.stroke();ctx.font='27px system-ui';ctx.fillStyle='#fff';ctx.fillText(girl,x,y+10);heart(x,y-28,6,'#ff85ad',true);ctx.restore()});const oldX=bird.x,oldY=bird.y;bird.x=105;bird.y=407;drawFace();bird.x=oldX;bird.y=oldY;ctx.fillStyle='#ffe5ef';ctx.font='16px system-ui';ctx.fillText('The adventure is complete!',W/2,560);$('startBtn').textContent='Play again'}
+function drawOutScreen(){ctx.fillStyle='#0b0715aa';ctx.fillRect(0,0,W,H);roundedRect(52,245,W-104,190,24,'#2a1830');ctx.textAlign='center';ctx.fillStyle='#ffe8f1';ctx.font='bold 34px system-ui';ctx.fillText('Out!',W/2,300);ctx.font='20px system-ui';ctx.fillText('Score: '+outScore+'   Best: '+best,W/2,342);ctx.font='16px system-ui';ctx.fillText('Tap / click / Space to continue',W/2,386);$('startBtn').textContent='Continue game'}function draw(timestamp=performance.now()){const dt=previousFrameTime?Math.min((timestamp-previousFrameTime)/(1000/60),3):1;previousFrameTime=timestamp;ctx.clearRect(0,0,W,H);const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#1a1027');sky.addColorStop(.58,'#3a1d3a');sky.addColorStop(1,'#652a49');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);[[58,145,19,'#ff6f9f'],[220,100,14,'#f5a1c2'],[303,155,17,'#f36d9d'],[465,118,21,'#ff85ad'],[386,286,14,'#ffd0e1'],[148,308,16,'#df6795']].forEach(([x,y,s,col],i)=>heart(x,y+Math.sin(Date.now()/700+i)*4,s,col,true));
+if(state==='playing'){frame+=dt;bird.vy+=.38*dt;bird.y+=bird.vy*dt;if(frame>=94||pipes.length===0){frame=0;const gap=172,top=90+Math.random()*(H-300-gap);pipes.push({x:W+20,top,gap,passed:false})}pipes.forEach(p=>{if(state!=='playing')return;p.x-=2.8*dt;if(!p.passed&&p.x+68<bird.x){p.passed=true;score++;best=Math.max(best,score);checkMilestone()}heartPillar(p.x,0,68,p.top,true);const by=p.top+p.gap;heartPillar(p.x,by,68,H-by,false);if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+68&&(bird.y-bird.r<p.top||bird.y+bird.r>by))end()});while(pipes.length&&pipes[0].x<-100)pipes.shift();if(bird.y+bird.r>H-50||bird.y-bird.r<0)end()}else{bird.y=H*.43+Math.sin(Date.now()/150)*6}
+const groundGrad=ctx.createLinearGradient(0,H-50,0,H);groundGrad.addColorStop(0,'#682647');groundGrad.addColorStop(1,'#34142d');ctx.fillStyle=groundGrad;ctx.fillRect(0,H-50,W,50);for(let x=18;x<W;x+=58)heart(x,H-23,11,'#f18caf',true);drawFace();drawFlyingFairy(timestamp);ctx.textAlign='center';ctx.font='bold 42px system-ui';ctx.lineWidth=5;ctx.strokeStyle='#fff2f8';ctx.strokeText(score,W/2,64);ctx.fillStyle='#ffe5ef';ctx.fillText(score,W/2,64);
+if(state==='meeting'){drawMeeting(timestamp);if(timestamp-meetingStartedAt>=4600){state='playing';invulnerableUntil=performance.now()+1500;$('startBtn').textContent='Restart game'}}else if(state==='celebration'){drawCelebration(timestamp)}else if(state==='crashed'){drawOutScreen()}else if(state!=='playing'){ctx.fillStyle='#0b0715aa';ctx.fillRect(0,0,W,H);roundedRect(48,235,W-96,205,24,'#2a1830');ctx.fillStyle='#ffe8f1';ctx.font='bold 32px system-ui';ctx.fillText(state==='ready'?'Ready to fly?':'Game over!',W/2,291);ctx.font='20px system-ui';ctx.fillText(state==='ready'?'Tap or press Space to start':('Score: '+score+'   Best: '+best),W/2,333);ctx.font='16px system-ui';ctx.fillText('Tap / click / Space',W/2,375)}
+requestAnimationFrame(draw)}
+draw();
+})();
+</script>
+</body></html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
